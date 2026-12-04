@@ -13,7 +13,7 @@ from voxx.narration import (AS_READ, CONTROLS, MAX_SEED, check_narration, line_s
                              respelled_pinyin, respelled_text)
 from voxx.output import UNSUPPORTED, USAGE, VoxxError, progress
 from voxx.self_check import error_rate
-from voxx.voices import default_voices, resolve_voice
+from voxx.voices import default_voices, resolve_voice, voice_seed, voice_seeds
 from voxx.words import word_timings
 from voxx.worker.client import WorkerProcess
 
@@ -29,18 +29,17 @@ def narrate(narration_path, out_dir, model_id=None, line_ids=(), check=False):
     narration = load_narration(narration_path)
     out = Path(out_dir).resolve()
     chosen = find_model(model_id) if model_id is not None else None
-    to_read, kept, earlier_seeds = narration["lines"], {}, {}
+    to_read, kept, used_seeds = narration["lines"], {}, {}
     if line_ids:
         to_read = _lines_to_read_again(narration, list(dict.fromkeys(line_ids)))
         earlier = _earlier_output(out)
         kept = _lines_to_keep(narration, earlier, to_read, chosen)
-        earlier_seeds = {line["id"]: line.get("seed") for line in earlier["lines"]}
+        used_seeds = _used_seeds(narration, earlier, to_read, chosen)
     # Plan every Line before starting the worker, so a bad Voice fails fast. Only the Models that read are required
     # (ADR 0006): a Line whose aligner or transcriber is not installed is read without it.
-    # A Line that names no seed takes one shared by the whole run, since a seed per Line made the Lines of one Voice
-    # sound like different speakers (levyxdev/voxx#44).
-    shared_seed = secrets.randbelow(MAX_SEED + 1)
-    plans = [_plan_line(narration, line, chosen, check, shared_seed, earlier_seeds.get(line["id"])) for line in to_read]
+    # Read only when some Line needs a Voice Seed, so a Narration that names every seed does without it.
+    seeds = voice_seeds() if any(line_setting(narration, line, "seed") is None for line in to_read) else {}
+    plans = [_plan_line(narration, line, chosen, check, seeds, used_seeds.get(line["id"])) for line in to_read]
     _refuse_misread_pinyin(narration, to_read, plans)
     require_installed(dict.fromkeys(plan["model"] for plan in plans))
     writable_out(out)
@@ -63,12 +62,14 @@ def narrate(narration_path, out_dir, model_id=None, line_ids=(), check=False):
     return {"path": str(path), "narration": narration}
 
 
-def _plan_line(narration, line, chosen, check, shared_seed, earlier_seed=None):
+def _plan_line(narration, line, chosen, check, seeds, used_seed=None):
     """How a Line will be read: its Model, Voice (and the Cloned Voice or Designed Voice it names, if any), the text the
     Model reads (its text with its Respellings applied; everything else keeps the text as written), style,
     Delivery Controls, rate and seed, the Model that times its words, and with `check` the Model that transcribes it back.
 
-    A Line that names no seed, nor its Narration, is read with `shared_seed`. A Line read again never reuses `earlier_seed`, the seed it was read with before, so it always sounds different.
+    A Line that names no seed, nor its Narration, is read with its Voice Seed, from `seeds` as the user set them, so a
+    Voice sounds the same in every Narration (ADR 0014). It is never read with `used_seed`, the seed it was read with
+    before, unchanged, since that would give the same audio again.
     """
     model, voice, stored = _resolve_voice_of(narration, line, chosen)
     style, warnings = line_setting(narration, line, "style"), []
@@ -103,8 +104,8 @@ def _plan_line(narration, line, chosen, check, shared_seed, earlier_seed=None):
         transcriber = None
     seed = line_setting(narration, line, "seed")
     if seed is None:
-        seed = shared_seed
-    while seed == earlier_seed:
+        seed = voice_seed(voice, seeds)
+    while seed == used_seed:
         seed = secrets.randbelow(MAX_SEED + 1)
     return {"model": model, "voice": voice, "stored": stored, "respelled": respelled_text(narration, line),
             "style": style, "controls": controls, "rate": _sound_setting(narration, line, "rate") or AS_READ, "warnings": warnings,
@@ -250,28 +251,51 @@ def _lines_to_keep(narration, earlier, to_read, chosen):
         read_with = _read_with(earlier, old)
         # A warning from an earlier --line run is judged again against this Narration.
         warnings = [w for w in old.get("warnings", []) if w.get("code") != "stale_audio"]
-        changes = []
-        respelled, old_respelled = respelled_text(narration, line), old.get("respelled", old["text"])
-        if line["text"] != old["text"]:
-            changes.append(f"its text is now {line['text']!r}")
-        elif respelled != old_respelled:
-            changes.append(f"it is now read as {respelled!r}, not {old_respelled!r}")
-        if narration["language"] != read_with["language"]:
-            changes.append(f"the Narration's language is now {narration['language']!r}")
         # The Voice this run would read the Line with, as _plan_line resolves it.
         _, voice, _ = _resolve_voice_of(narration, line, chosen)
-        if voice != old.get("voice"):
-            changes.append(f"its voice is now {voice!r}, not {old.get('voice')!r}")
-        for field in SOUND_SETTINGS:
-            value, old_value = _sound_setting(narration, line, field), read_with.get(field)
-            if value != old_value:
-                changes.append(f"its {field} is now {_or_none(value)}, not {_or_none(old_value)}")
+        changes = _changes(narration, line, read_with, old, voice)
         if changes:
             warnings.append({"code": "stale_audio", "message": f"The audio reads {old['text']!r} in {read_with['language']!r}, "
                                                                f"but {' and '.join(changes)}. Pass --line {line['id']} to read it again.",
                              "details": {"read_with": read_with}})
         kept[line["id"]] = {**old, "warnings": warnings}
     return kept
+
+
+def _changes(narration, line, read_with, old, voice):
+    """How the Narration now asks a Line to sound otherwise than `old`, the earlier run's Line read with `read_with`,
+    was read, were it read in `voice`: one phrase per change, none if it would be read from the same text and settings."""
+    changes = []
+    respelled, old_respelled = respelled_text(narration, line), old.get("respelled", old["text"])
+    if line["text"] != old["text"]:
+        changes.append(f"its text is now {line['text']!r}")
+    elif respelled != old_respelled:
+        changes.append(f"it is now read as {respelled!r}, not {old_respelled!r}")
+    if narration["language"] != read_with["language"]:
+        changes.append(f"the Narration's language is now {narration['language']!r}")
+    if voice != old.get("voice"):
+        changes.append(f"its voice is now {voice!r}, not {old.get('voice')!r}")
+    for field in SOUND_SETTINGS:
+        value, old_value = _sound_setting(narration, line, field), read_with.get(field)
+        if value != old_value:
+            changes.append(f"its {field} is now {_or_none(value)}, not {_or_none(old_value)}")
+    return changes
+
+
+def _used_seeds(narration, earlier, to_read, chosen):
+    """The seed each Line read again was read with before, for the Lines nothing has changed since: read with it again,
+    they would sound as they did. A Line whose text, Voice, Model or anything else it is read from changed is left
+    out, so it reads with its Voice Seed like the Lines around it (ADR 0014)."""
+    earlier_lines = {line["id"]: line for line in earlier["lines"]}
+    used = {}
+    for line in to_read:
+        old = earlier_lines.get(line["id"])
+        if old is None:
+            continue
+        model, voice, _ = _resolve_voice_of(narration, line, chosen)
+        if model.id == old.get("model") and not _changes(narration, line, _read_with(earlier, old), old, voice):
+            used[line["id"]] = old.get("seed")
+    return used
 
 
 def _read_with(earlier, old):

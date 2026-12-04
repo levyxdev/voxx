@@ -49,7 +49,7 @@ Input:
 - `rate` plays a Line faster or slower than the Model read it, from 0.5 to 2.0, as a top-level default with Line overrides. It is not a Delivery Control: after any Model reads the Line, the worker time-stretches the audio by WSOLA, as ffmpeg's `atempo` does, keeping the pitch, and only then trims and normalizes it, so the 50 ms of silence at each end stay 50 ms. The aligner and the self-check hear the stretched audio, so `words` fit it as they are. Without `rate`, or at 1, the audio is not touched. It exists because `speed` reaches only Ming, and moves it by 5% to 20% at most, while a Cloned or Designed Voice reads at whatever pace the Model gives (levyxdev/voxx#47).
 - `say` respells what a Line is read as, while its `text` stays what the subtitles show ([ADR 0012](adr/0012-text-is-what-is-shown-and-say-is-what-is-read.md)): an object from text as shown to text as read, such as `{"CueTake": "Q Take"}`. The Narration's `say` holds for every Line, and a Line's entries override it entry by entry. Only the Model's synthesis gets the respelled text; the aligner, `words` and the self-check all keep `text`. A Line a Respelling changed records the text it was read as in `respelled`, so `--line` can tell when its audio is stale. A Respelling may give pinyin with a tone digit, such as `{"补给你": "补{gei3}你"}`, for a reading no other character has; only VoxCPM2 follows it (Ming reads it aloud, Qwen3-TTS garbles it), so for any other Model `narrate` reads nothing and exits 4 with `pinyin_unsupported` (levyxdev/voxx#49).
 - Without `voice` on the Line or the Narration, the Default Voice of the language is used, if the user set one; else the Model's first Voice native to the language (vivian for Chinese, ryan for English), or its first Voice if none is.
-- Without `seed`, voxx picks one at random for the whole run and reads every Line with it: a seed per Line made the Lines of one Voice sound like different speakers (levyxdev/voxx#44). The seed is set again before each Line is synthesized, so the same Model, Voice, `style`, Delivery Controls, `rate`, text and seed give a byte-identical WAV on the same machine (verified by the real-model tests), independent of the order of the Lines. Feeding the output Narration file back as input with the same `--model` reproduces the previous run (the input ignores `model` on a Line).
+- Without `seed`, a Line is read with its Voice's Voice Seed: the one set with `voice seed`, else one worked out from the Voice's name, so a Voice sounds the same in every Narration and every run (ADR 0014; a seed per Line had made the Lines of one Voice sound like different speakers, levyxdev/voxx#44). A Line read again with `--line` takes a new seed only when nothing it is read from changed since. The seed is set again before each Line is synthesized, so the same Model, Voice, `style`, Delivery Controls, `rate`, text and seed give a byte-identical WAV on the same machine (verified by the real-model tests), independent of the order of the Lines. Feeding the output Narration file back as input with the same `--model` reproduces the previous run (the input ignores `model` on a Line).
 
 On output each Line gains: `audio`, `words` (`[{ text, start, end }]`, relative to the start of the Line's audio; per character for Chinese), `model`, `voice`, `seed`, `sample_rate`, the self-check error rate, and `warnings`.
 
@@ -62,6 +62,7 @@ voxx voice design --describe <description>... --text <sample text> --language <t
 voxx voice add <name> --from-design <dir> --take <n> [--model <id>] [--overwrite]   # store the chosen Design Take as a Designed Voice
 voxx voices [--model <id>] [--language <tag>]   # list Preset, Cloned and Designed Voices, with the languages each is the Default Voice of
 voxx voice default (<name> | --clear) --language <tag>   # set or clear the Default Voice of a language
+voxx voice seed <name> (<seed> | --clear)   # set or clear the Voice Seed of a Voice
 voxx transcribe <media> [--language <tag>] [--model <id>] [--words]   # the Transcript of an audio or video file, Passage by Passage; --words times each word
 voxx models                                                   # the registry (commercially usable Models only)
 voxx install <model>                                          # the only command that downloads, Extra Repos included
@@ -142,6 +143,8 @@ There is no third-party evaluation of how Chinese sounds; the defaults get adjus
 $VOXX_HOME (default ~/.voxx)
   models/            # Model files
   voices/<name>/     # voice.json (kind, source, reference text, the cloning Model that reads it, the Model that transcribed it, creation time; a Designed Voice adds the description, the Model that designed it, the take and the seed) + reference.wav (the normalized Reference Recording)
+  default-voices.json  # the Default Voice of each language (ADR 0010)
+  voice-seeds.json   # the Voice Seed set for each Voice that has one (ADR 0014)
   worker.lock        # held by the command whose worker runs (ADR 0009)
   last-run           # the second the last run started, so the next starts in a later one (ADR 0013)
 ```

@@ -75,8 +75,10 @@ NARRATION_INPUT = {
                                          "since voxx time-stretches the audio after the Model reads the Line; words "
                                          "and --check are taken from the stretched audio. Omit, or give 1, for the "
                                          "audio as the Model read it."},
-        "seed": {**_seed, "description": "Default seed for every Line. Omit for one random seed shared by every Line; the same seed, "
-                                         "Model, Voice, style, Delivery Controls, rate and text read the same way again."},
+        "seed": {**_seed, "description": "The seed of every Line that names none. Omit to read each Line with the Voice Seed of "
+                                         "its Voice (`voxx voice seed`), so a Voice sounds the same in every Narration; "
+                                         "the same seed, Model, Voice, style, Delivery Controls, rate and text read "
+                                         "the same way again."},
         "lines": {
             "type": "array",
             "minItems": 1,
@@ -232,10 +234,17 @@ _installed_models = {"type": "array", "items": {"type": "object", "required": ["
 
 _default_for = {"type": "array", "items": _language,
                 "description": "The languages this Voice is the Default Voice of (`voxx voice default`)."}
+_voice_seed_fields = {
+    "voice_seed": {**_seed, "description": "The seed a Line in this Voice is read with when neither it nor its "
+                                           "Narration names one."},
+    "voice_seed_set": {"type": "boolean", "description": "Whether the user set voice_seed with `voxx voice seed`; "
+                                                         "false when it is the one worked out from the Voice's name."},
+}
 
 PRESET_VOICE = {
     "type": "object",
-    "required": ["name", "kind", "native_language", "description", "languages", "models", "default_for"],
+    "required": ["name", "kind", "native_language", "description", "languages", "models", "default_for",
+                 "voice_seed", "voice_seed_set"],
     "properties": {
         "name": {"type": "string", "description": "What a Narration's voice names."},
         "kind": {"const": "preset"},
@@ -244,13 +253,14 @@ PRESET_VOICE = {
         "languages": {"type": "array", "items": _language, "description": "Languages a Model reads this Voice in."},
         "models": {**_installed_models, "description": "The Models that have this Voice."},
         "default_for": _default_for,
+        **_voice_seed_fields,
     },
 }
 
 CLONED_VOICE = {
     "type": "object",
     "required": ["name", "kind", "reference_text", "model", "languages", "models", "path", "source", "created",
-                 "transcribed_by", "default_for"],
+                 "transcribed_by", "default_for", "voice_seed", "voice_seed_set"],
     "properties": {
         "name": {"type": "string", "description": "What a Narration's voice names."},
         "kind": {"const": "cloned"},
@@ -267,6 +277,7 @@ CLONED_VOICE = {
         "transcribed_by": {"type": ["string", "null"],
                            "description": "The Model that transcribed reference_text; null if --ref-text gave it."},
         "default_for": _default_for,
+        **_voice_seed_fields,
     },
 }
 
@@ -285,14 +296,20 @@ DESIGNED_VOICE = {
         "description": {"type": "string", "description": "The description the chosen Design Take was designed from."},
         "design_model": {**_model_id, "description": "The Model that designed it."},
         "take": {"type": "integer", "description": "The number of the chosen Design Take (--take)."},
-        "seed": {"type": "integer", "description": "The seed the chosen Design Take was read with."},
+        "seed": {"type": "integer", "description": "The seed the chosen Design Take was read with, in design mode; "
+                                                   "not the seed its Lines are read with, which is voice_seed."},
     },
 }
 
 _ADD_WARNINGS = {"type": "array", "description": "What did not go as asked, such as a recording that could not reach "
-                                               "-18 LUFS without clipping.",
+                                               "-18 LUFS without clipping, or voice_seed_cleared: the user had "
+                                               "set a Voice Seed under this name for another recording, so it is "
+                                               "cleared.",
                  "items": {"type": "object", "required": ["code", "message"],
                            "properties": {"code": {"type": "string"}, "message": {"type": "string"}}}}
+
+_INVALID_VOICE_SEEDS = {"description": "Exit 2: $VOXX_HOME/voice-seeds.json, details.path, is not as voxx wrote it; "
+                                       "delete it and set the Voice Seeds again."}
 
 MODEL_NOT_INSTALLED = {
     "$schema": DRAFT,
@@ -330,9 +347,12 @@ COMMANDS = {
                                                       "Designed Voice was added with, or the default Model."},
                 "line": {"type": "array", "items": _non_empty_string,
                          "description": "Ids of Lines to read again (--line, once per id), after a whole run into the "
-                                        "same --out. Each is read with a new seed: the one the Narration file gives it, "
-                                        "if that differs from the seed it was read with before, else a random one. "
-                                        "Every other Line keeps its audio file and fields from the earlier run."},
+                                        "same --out. A Line that changed since (its text, say, Voice, Model, style, "
+                                        "Delivery Controls, rate or language) is read with the seed a whole run would "
+                                        "give it. A Line that did not is read with a new seed: the one the Narration "
+                                        "file gives it, if that differs from the seed it was read with before, else a "
+                                        "random one. Every other Line keeps its audio file and fields from the earlier "
+                                        "run."},
                 "check": {"type": "boolean", "default": False,
                           "description": "Transcribe each Line back and report transcript and error_rate (--check). Off "
                                          "by default: it loads the transcriber beside the reader, which takes more "
@@ -359,6 +379,7 @@ COMMANDS = {
                                              "Default Voice of the language, read because the Narration names none."},
             "invalid_default_voices": {"description": "Exit 2: $VOXX_HOME/default-voices.json, details.path, is not as "
                                                       "voxx wrote it; delete it and set the Default Voices again."},
+            "invalid_voice_seeds": _INVALID_VOICE_SEEDS,
             "invalid_cloned_voice": {"description": "Exit 2: the directory of a Cloned Voice or Designed Voice, "
                                                     "details.path, cannot be read; add the Voice again with --overwrite."},
             "unknown_model": {"description": "Exit 2: no Model by the id given to --model; details.known_models lists them."},
@@ -441,6 +462,7 @@ COMMANDS = {
             "unreadable_reference": {"description": "Exit 2: the file at --ref cannot be decoded as audio."},
             "silent_reference": {"description": "Exit 2: the recording is silent."},
             "reference_not_transcribed": {"description": "Exit 2: no words were heard; pass --ref-text."},
+            "invalid_voice_seeds": _INVALID_VOICE_SEEDS,
             "unknown_model": {"description": "Exit 2: no Model by the id given to --model; details.known_models lists them."},
             "capability_unsupported": {"description": "Exit 4: the Model given to --model cannot clone."},
             "cannot_transcribe": {"description": "Exit 4: no Model can transcribe for this Model; pass --ref-text."},
@@ -467,6 +489,27 @@ COMMANDS = {
             "invalid_arguments": {"description": "Exit 2: neither a Voice nor --clear, or both."},
             "invalid_default_voices": {"description": "Exit 2: $VOXX_HOME/default-voices.json, details.path, is not as "
                                                       "voxx wrote it; delete it and set the Default Voices again."},
+        },
+    },
+    "voice seed": {
+        "usage": "voxx voice seed <name> (<seed> | --clear)",
+        "description": "Set the Voice Seed of a Voice: the seed every Line in it is read with when neither the Line nor "
+                       "its Narration names one, on this machine, in every project. Without one set, a Voice reads with "
+                       "a seed worked out from its name. Set one after the user says a Narration sounds the way they "
+                       "want the Voice to: its completed narration.json gives the seed each Line was read with. `voxx "
+                       "voices` lists each Voice's voice_seed.",
+        "arguments": {"$schema": DRAFT, "type": "object", "required": ["name"], "properties": {
+            "name": {**_non_empty_string, "description": "The Voice (positional), as `voxx voices` lists it."},
+            "seed": {**_seed, "description": "The seed to read it with (positional)."},
+            "clear": {"type": "boolean", "description": "Go back to the seed worked out from its name (--clear)."}}},
+        "result": {"$schema": DRAFT, "type": "object", "required": ["voice", "seed", "set"], "properties": {
+            "voice": {"type": "string"},
+            "seed": {**_seed, "description": "Its Voice Seed now."},
+            "set": {"type": "boolean", "description": "false after --clear: the seed is worked out from its name."}}},
+        "errors": {
+            "unknown_voice": {"description": "Exit 2: no Voice has this name; details.known_voices lists them."},
+            "invalid_arguments": {"description": "Exit 2: neither a seed nor --clear, or both, or a seed out of range."},
+            "invalid_voice_seeds": _INVALID_VOICE_SEEDS,
         },
     },
     "voice design": {
@@ -602,6 +645,7 @@ COMMANDS = {
             "invalid_cloned_voice": {"description": "Exit 2: the directory of a Cloned Voice or Designed Voice, "
                                                     "details.path, cannot be read; add the Voice again with "
                                                     "--overwrite, or remove the directory."},
+            "invalid_voice_seeds": _INVALID_VOICE_SEEDS,
         },
     },
     "models": {

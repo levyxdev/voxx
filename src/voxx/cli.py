@@ -49,6 +49,10 @@ def _parser():
     default.add_argument("name", nargs="?")
     default.add_argument("--language", required=True)
     default.add_argument("--clear", action="store_true")
+    seed = voice.add_parser("seed", add_help=False)
+    seed.add_argument("name")
+    seed.add_argument("seed", nargs="?", type=int)
+    seed.add_argument("--clear", action="store_true")
     design = voice.add_parser("design", add_help=False)
     design.add_argument("--describe", dest="descriptions", action="append", required=True)
     design.add_argument("--text", required=True)
@@ -96,6 +100,9 @@ def main(argv=None):
         elif args.command == "voice" and args.voice_command == "default":
             from voxx.voices import set_default_voice
             data = set_default_voice(args.name, args.language, args.clear)
+        elif args.command == "voice" and args.voice_command == "seed":
+            from voxx.voices import set_voice_seed
+            data = set_voice_seed(args.name, args.seed, args.clear)
         elif args.command == "voice" and args.voice_command == "design":
             from voxx.design import design
             data = design(args.descriptions, args.text, args.language, args.out, args.takes, args.model, args.check)

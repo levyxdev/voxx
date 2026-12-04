@@ -66,6 +66,10 @@ _Avoid_: generated voice, AI voice, virtual voice
 The Voice a Line is read in when neither it nor its Narration names one: at most one per language, set by the user, and kept for every later Narration on the machine.
 _Avoid_: preferred voice, fallback voice, my voice
 
+**Voice Seed**:
+The seed a Line is read with in a Voice when neither the Line nor its Narration names one: the one the user set for that Voice, else one worked out from the Voice's name, so the Voice sounds the same in every Narration.
+_Avoid_: default seed, fixed seed, shared seed
+
 **Design Take**:
 One candidate Voice designed from a text description, reading the same sample text as the others, waiting for the user to listen and choose.
 _Avoid_: candidate, sample, voice test
