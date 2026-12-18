@@ -48,7 +48,7 @@ def test_models_lists_every_registered_model_with_its_license(voxx):
                                               "tl", "th", "tr", "vi"]
     # The aligner's 11 languages but Japanese and Korean, whose word splitters mlx-audio would need extra packages for.
     assert models["qwen3-forcedaligner-0.6b"]["languages"] == ["zh", "yue", "en", "de", "es", "fr", "it", "pt", "ru"]
-    # On audition: Cohere Transcribe 2's languages that Qwen3-ForcedAligner aligns too, so it lacks Cantonese and Russian.
+    # Cohere Transcribe 2's languages that Qwen3-ForcedAligner aligns too, so it lacks Cantonese and Russian.
     assert models["cohere-transcribe-2.0-nano"]["languages"] == ["zh", "en", "de", "es", "fr", "it", "pt"]
     assert (models["cohere-transcribe-2.0-nano"]["repo"], models["cohere-transcribe-2.0-nano"]["revision"]) == (
         "mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f")
@@ -99,7 +99,7 @@ def test_installed_and_not_installed_together_are_an_argument_error(voxx):
 
 
 @pytest.mark.parametrize(("installed", "language", "aligner"), [
-    # Installed, the Model on audition times the languages it aligns, and Qwen3-ForcedAligner the rest.
+    # Installed, Cohere Transcribe 2 Nano times the languages it aligns, and Qwen3-ForcedAligner the rest.
     ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "zh", "cohere-transcribe-2.0-nano"),
     ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "en", "cohere-transcribe-2.0-nano"),
     ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "yue", "qwen3-forcedaligner-0.6b"),

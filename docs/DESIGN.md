@@ -110,7 +110,7 @@ Only Models whose weight license allows commercial use are registered ([ADR 0003
 | Cloned Voice (for comparison) | Qwen3-TTS-12Hz-1.7B-Base |
 | Preset Voice, Cloned Voice, voice design, Delivery Control | Ming-3.0-tts-0.5B (levyxdev/voxx#33) |
 | Voice design (10 languages) | Qwen3-TTS-12Hz-1.7B-VoiceDesign (levyxdev/voxx#36) |
-| Forced alignment, on audition: in each language it times, used in place of Qwen3-ForcedAligner when installed | Cohere Transcribe 2 Nano ([survey](research/asr-aligners-2026-12.md)) |
+| Forced alignment (default): in each language it times, used in place of Qwen3-ForcedAligner when installed | Cohere Transcribe 2 Nano, kept after its audition on 2026-12-18 ([survey](research/asr-aligners-2026-12.md)) |
 | Forced alignment (Cantonese and Russian always, the rest without Cohere installed) | Qwen3-ForcedAligner-0.6B |
 | Self-check transcription, filling in Reference Recording text, `transcribe` when 1.7B is not installed | Qwen3-ASR-0.6B |
 | `voxx transcribe` (preferred) | Qwen3-ASR-1.7B |

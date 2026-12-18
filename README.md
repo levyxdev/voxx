@@ -49,7 +49,7 @@ If a user hands you this repository to set up voxx:
 | `qwen3-tts-1.7b-customvoice` | Preset Voices (default) | 3.1 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) |
 | `voxcpm2` | Cloned Voices and Designed Voices (default), designing voices | 3.2 GB | [Apache-2.0](https://huggingface.co/openbmb/VoxCPM2) |
 | `qwen3-tts-1.7b-base` | Cloned Voices | 3.1 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) |
-| `cohere-transcribe-2.0-nano` | Word timings, on audition: used in place of `qwen3-forcedaligner-0.6b` when installed, except in Cantonese and Russian | 0.57 GB | [Apache-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) |
+| `cohere-transcribe-2.0-nano` | Word timings (default): used in place of `qwen3-forcedaligner-0.6b` when installed, except in Cantonese and Russian | 0.57 GB | [Apache-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) |
 | `qwen3-forcedaligner-0.6b` | Word timings | 1.3 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
 | `qwen3-asr-0.6b` | Self-check (`--check`), Reference Recording text | 1.0 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) |
 | `qwen3-asr-1.7b` | `voxx transcribe` (preferred when installed) | 2.5 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) |

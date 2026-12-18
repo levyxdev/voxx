@@ -157,8 +157,9 @@ REGISTRY = (
     Model("qwen3-tts-1.7b-base", "mlx-audio", ("clone",), QWEN3_TTS_LANGUAGES,
           "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit", "e7dd0585652209fa0d7783659aad4e8a324de11c", 3_104_158_788,
           _apache("https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"), QWEN3_TTS_CODE, VERIFIED, 24_000),
-    # On audition as the aligner, checked 2026-12-18 (docs/research/asr-aligners-2026-12.md). Installed, it times the
-    # words of every language it aligns in place of Qwen3-ForcedAligner, which still times Cantonese and Russian.
+    # Kept after its audition as the aligner, checked 2026-12-18 (docs/research/asr-aligners-2026-12.md). Installed,
+    # it times the words of every language it aligns in place of Qwen3-ForcedAligner, which still times Cantonese and
+    # Russian.
     Model("cohere-transcribe-2.0-nano", "mlx-audio", ("align",), COHERE_ALIGNER_LANGUAGES,
           "mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f", 568_353_821,
           _apache("https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"),
