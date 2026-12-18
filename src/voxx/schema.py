@@ -666,7 +666,7 @@ COMMANDS = {
         "usage": "voxx transcribe <media> [--language <language>] [--model <model>] [--words]",
         "description": "Print the Transcript of an audio or video file: what is said, Passage by Passage. voxx decodes "
                        "WAV, MP3 and FLAC itself, and other formats, video included, with ffmpeg. The file is cut into "
-                       "Passages of at most 300 seconds where it is quietest, and each is transcribed in its own "
+                       "Passages of at most 30 seconds where it is quietest, and each is transcribed in its own "
                        "language. Uses the installed transcribing Model that hears best (qwen3-asr-1.7b before "
                        "qwen3-asr-0.6b) unless --model names one.",
         "arguments": {
@@ -714,8 +714,12 @@ COMMANDS = {
                                                      "character a word; start and end are seconds from the start of "
                                                      "the file, within the Passage."},
                             "warnings": {**LINE_OUTPUT_FIELDS["warnings"],
-                                         "description": "With --words, why the Passage has no words: no Model aligns "
-                                                        "its language, or the aligner failed (not_aligned)."},
+                                         "description": "runaway_transcript: the Model heard far more words than the "
+                                                        "Passage can hold, likely repeating one phrase over music or "
+                                                        "noise, so its text is wrong from where it starts repeating "
+                                                        "and it has no words. With --words, not_aligned: no Model "
+                                                        "aligns its language, or the aligner failed, so it has no "
+                                                        "words."},
                         },
                     },
                 },

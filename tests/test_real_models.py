@@ -293,4 +293,6 @@ def test_transcribe_reads_back_a_video_of_narrated_lines_with_their_words(instal
     said = "".join(line["text"] for line in lines) if language == "zh" else " ".join(line["text"] for line in lines)
     assert error_rate(said, data["text"]) <= 0.15, data["text"]
     [passage] = data["passages"]
+    # Speech never uses up the token budget, so no Passage is taken for one that ran away.
+    assert passage["warnings"] == []
     assert passage["words"] and all(0 <= w["start"] <= w["end"] <= data["duration"] for w in passage["words"])

@@ -52,18 +52,18 @@ def test_a_short_recording_is_one_passage_in_the_language_heard(installed, tmp_p
     assert [e["event"] for e in events if e["event"].startswith("passage")] == ["passage_done"]
 
 
-def test_a_long_recording_is_cut_where_it_is_quiet_into_passages_of_at_most_five_minutes(installed, tmp_path):
-    media = write_media(tmp_path / "meeting.wav", 660, quiet=(270, 560))
+def test_a_long_recording_is_cut_where_it_is_quiet_into_passages_of_at_most_thirty_seconds(installed, tmp_path):
+    media = write_media(tmp_path / "meeting.wav", 70, quiet=(25, 52))
     data, events = transcribe(installed, media, env=spoken(("第一段。", "zh"), ("第二段。", "zh"), ("third part.", "en")))
 
     passages = data["passages"]
     assert [p["text"] for p in passages] == ["第一段。", "第二段。", "third part."]
     assert [p["language"] for p in passages] == ["zh", "zh", "en"]
-    assert passages[0]["start"] == 0 and passages[-1]["end"] == data["duration"] == 660
+    assert passages[0]["start"] == 0 and passages[-1]["end"] == data["duration"] == 70
     for before, after in zip(passages, passages[1:]):
         assert before["end"] == after["start"]
-    assert 270 <= passages[0]["end"] <= 271 and 560 <= passages[1]["end"] <= 561
-    assert all(p["end"] - p["start"] <= 300 for p in passages)
+    assert 25 <= passages[0]["end"] <= 26 and 52 <= passages[1]["end"] <= 53
+    assert all(p["end"] - p["start"] <= 30 for p in passages)
     # No space between two Chinese passages; one before the English one.
     assert data["text"] == "第一段。第二段。 third part."
     # Most of the audio is Chinese.
@@ -71,10 +71,10 @@ def test_a_long_recording_is_cut_where_it_is_quiet_into_passages_of_at_most_five
     assert [(e["index"], e["total"]) for e in events if e["event"] == "passage_done"] == [(1, 3), (2, 3), (3, 3)]
 
 
-def test_a_recording_with_no_quiet_moment_is_cut_at_five_minutes(installed, tmp_path):
-    data, _ = transcribe(installed, write_media(tmp_path / "hum.wav", 400), env=spoken(("a", "en"), ("b", "en")))
+def test_a_recording_with_no_quiet_moment_is_cut_at_thirty_seconds(installed, tmp_path):
+    data, _ = transcribe(installed, write_media(tmp_path / "hum.wav", 40), env=spoken(("a", "en"), ("b", "en")))
 
-    assert [(p["start"], p["end"]) for p in data["passages"]][0][1] <= 300
+    assert [(p["start"], p["end"]) for p in data["passages"]][0][1] <= 30
     assert len(data["passages"]) == 2
 
 
@@ -142,7 +142,7 @@ def test_silence_has_an_empty_transcript_and_no_language(installed, tmp_path):
 
 
 def test_words_are_timed_from_the_start_of_the_recording(installed, tmp_path):
-    media = write_media(tmp_path / "meeting.wav", 400, quiet=(250,))
+    media = write_media(tmp_path / "meeting.wav", 40, quiet=(25,))
     data, _ = transcribe(installed, media, "--words", env=spoken(("first part", "en"), ("second part here", "en")))
 
     first, second = data["passages"]
@@ -151,7 +151,7 @@ def test_words_are_timed_from_the_start_of_the_recording(installed, tmp_path):
     for passage in (first, second):
         for word in passage["words"]:
             assert passage["start"] <= word["start"] <= word["end"] <= passage["end"]
-    assert second["words"][0]["start"] >= 250
+    assert second["words"][0]["start"] >= 25
 
 
 def test_without_words_no_passage_is_timed(installed, tmp_path):
@@ -161,7 +161,7 @@ def test_without_words_no_passage_is_timed(installed, tmp_path):
 
 
 def test_a_passage_in_a_language_no_aligner_reads_has_no_words(installed, tmp_path):
-    media = write_media(tmp_path / "meeting.wav", 400, quiet=(250,))
+    media = write_media(tmp_path / "meeting.wav", 40, quiet=(25,))
     data, _ = transcribe(installed, media, "--words", env=spoken(("呢段係廣東話", "yue"), ("now English", "en")))
 
     cantonese, english = data["passages"]
@@ -178,6 +178,18 @@ def test_words_without_the_aligner_installed_is_a_warning(installed, tmp_path):
     [warning] = data["warnings"]
     assert warning["code"] == "aligner_not_installed"
     assert warning["details"]["command"] == "voxx install fake-aligner"
+
+
+def test_a_passage_that_runs_away_keeps_the_text_heard_so_far_with_a_warning_and_no_words(installed, tmp_path):
+    media = write_media(tmp_path / "song.wav", 40, quiet=(25,))
+    looping = "曾经跌倒，" + "跌倒，" * 1000
+    data, _ = transcribe(installed, media, "--words", env=spoken((looping, "zh"), ("后来站起来了。", "zh")))
+
+    ran_away, after = data["passages"]
+    assert ran_away["text"].startswith("曾经跌倒，跌倒，") and len(ran_away["text"]) < len(looping) / 2
+    assert [w["code"] for w in ran_away["warnings"]] == ["runaway_transcript"]
+    assert "words" not in ran_away
+    assert after["text"] == "后来站起来了。" and after["warnings"] == [] and after["words"]
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg to make a video")

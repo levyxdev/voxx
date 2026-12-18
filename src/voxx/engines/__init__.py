@@ -1,7 +1,7 @@
 """Engine adapters. Worker-side only: an Engine may import heavy inference libraries."""
 
 from pathlib import Path
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import numpy as np
 
@@ -12,6 +12,15 @@ from voxx.output import BUG_HINT, VoxxError
 # A Line's Delivery Controls by field, with voxx's values, such as {"speed": "slow"}; a field the Line does not ask for
 # is left out.
 DeliveryControls = dict[str, str]
+
+
+class Heard(NamedTuple):
+    """What a Model heard in a recording: its words; the language, as the tag of the one heard when none was given, or
+    None if it has no tag; and whether it stopped only because it reached its token budget, so it was likely
+    repeating itself (ADR 0015)."""
+    text: str
+    language: str | None
+    ran_away: bool = False
 
 
 class Engine(Protocol):
@@ -38,9 +47,9 @@ class Engine(Protocol):
         another voice, so a Design Take is fixed by its audio, not by its description (ADR 0007)."""
         ...
 
-    def transcribe(self, path: Path, *, model: str, language: str | None) -> tuple[str, str | None]:
-        """The words spoken in the WAV at path, in language, a BCP 47 tag; None means whatever language is heard. Returns
-        the words and the language, as the tag of the one heard when none was given, or None if it has no tag."""
+    def transcribe(self, path: Path, *, model: str, language: str | None, max_tokens: int) -> Heard:
+        """The words spoken in the WAV at path, in language, a BCP 47 tag; None means whatever language is heard.
+        Decodes at most max_tokens tokens."""
         ...
 
     def align(self, path: Path, *, model: str, text: str, language: str) -> list[tuple[str, float, float]]:

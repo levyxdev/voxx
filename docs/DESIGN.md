@@ -75,8 +75,8 @@ voxx schema                                                   # every command's 
 ## How one Media File is transcribed
 
 1. The CLI checks the file exists and the transcribing Model is installed: `--model`, else the installed one that hears best (Qwen3-ASR-1.7B, then 0.6B), then starts the worker.
-2. The worker decodes the file to mono 16 kHz, through mlx-audio's reader or else ffmpeg (video, and any other format it cannot decode), and cuts it into Passages of at most 300 seconds, each at the quietest tenth of a second in the last 60 seconds before the limit: the aligner times at most five minutes at once.
-3. Passage by Passage: transcribe it, in `--language` or else the language heard → with `--words`, align its text in that language, and count its words' times from the start of the file (a missing aligner or a language no aligner reads costs only the words, with a warning).
+2. The worker decodes the file to mono 16 kHz, through mlx-audio's reader or else ffmpeg (video, and any other format it cannot decode), and cuts it into Passages of at most 30 seconds, each at the quietest tenth of a second in the last 10 seconds before the limit: over a longer stretch Qwen3-ASR can fall into repeating one phrase (ADR 0015).
+3. Passage by Passage: transcribe it, in `--language` or else the language heard, in at most 20 tokens a second of it and 32 more (a Passage that uses them all ran away, repeating one phrase: it gets `runaway_transcript` and no words) → with `--words`, align its text in that language, and count its words' times from the start of the file (a missing aligner or a language no aligner reads costs only the words, with a warning).
 4. The CLI joins the Passages' texts and prints the Transcript; its `language` is `--language`, else the language heard for longest. Nothing is written to disk but temporary Passage WAVs.
 
 ## How one Narration is processed

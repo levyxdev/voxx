@@ -8,6 +8,7 @@ from mlx_audio.stt.utils import load as load_stt
 from mlx_audio.tts.models.bailingmm.bailingmm import ming3_instruction
 from mlx_audio.tts.utils import load as load_tts
 
+from voxx.engines import Heard
 from voxx.output import BUG_HINT, VoxxError
 
 # MLX keeps freed Metal buffers for reuse, by default up to the whole memory limit, and the worker holds a reader, an
@@ -133,16 +134,19 @@ class MlxAudioEngine:
                             BUG_HINT, {"model": model, "parts": len(results)})
         return np.asarray(results[0].audio, dtype=np.float32), results[0].sample_rate
 
-    def transcribe(self, path, *, model, language):
+    def transcribe(self, path, *, model, language, max_tokens):
         # Greedy decoding, so the same Line is always heard the same way; the path lets mlx-audio resample to 16 kHz.
         # No language lets Qwen3-ASR detect it.
-        result = self.model.generate(str(path), language=language and LANGUAGE_NAMES[language], verbose=False)
+        result = self.model.generate(str(path), language=language and LANGUAGE_NAMES[language], max_tokens=max_tokens,
+                                     verbose=False)
         mx.clear_cache()
+        # mlx-audio stops at the end-of-text token without counting it, so only a run that never reached it uses them all.
+        ran_away = result.generation_tokens >= max_tokens
         if language is not None:
-            return result.text, language
+            return Heard(result.text, language, ran_away)
         # One name per stretch mlx-audio cut the audio into, the first of which speaks for it.
         heard = result.language[0] if isinstance(result.language, list) and result.language else result.language
-        return result.text, LANGUAGE_TAGS.get(str(heard).lower())
+        return Heard(result.text, LANGUAGE_TAGS.get(str(heard).lower()), ran_away)
 
     def align(self, path, *, model, text, language):
         # The aligner splits the text into words itself: by character for Chinese, by space for English.

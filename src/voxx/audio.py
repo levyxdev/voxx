@@ -26,13 +26,17 @@ REACH = 0.01  # seconds either side of a peak over which the limiter turns the L
 # Every Reference Recording is stored at one sample rate: as high as any cloning Model hears (Qwen3-TTS Base hears 24 kHz,
 # VoxCPM2 16 kHz), so storing more would keep nothing a Model uses.
 REFERENCE_SAMPLE_RATE = 24_000
-# Passages are cut at the rate Qwen3-ASR and Qwen3-ForcedAligner hear at, at most PASSAGE_MAX seconds long, since the
-# aligner times at most five minutes at once; each cut is at the quietest QUIET_SPAN in the PASSAGE_SEARCH seconds
-# before the limit (ADR 0011).
+# Passages are cut at the rate Qwen3-ASR and Qwen3-ForcedAligner hear at, at most PASSAGE_MAX seconds long, since
+# Qwen3-ASR can fall into repeating one phrase over a longer stretch; each cut is at the quietest QUIET_SPAN in the
+# PASSAGE_SEARCH seconds before the limit (ADR 0015).
 MEDIA_SAMPLE_RATE = 16_000
-PASSAGE_MAX = 300
-PASSAGE_SEARCH = 60
+PASSAGE_MAX = 30
+PASSAGE_SEARCH = 10
 QUIET_SPAN = 0.1
+# A recording is decoded in at most TOKENS_PER_SECOND tokens per second of it and TOKEN_ALLOWANCE more, far beyond the
+# fastest speech (Chinese is about a token a character), so a Model that runs out of them was repeating itself (ADR 0015).
+TOKENS_PER_SECOND = 20
+TOKEN_ALLOWANCE = 32
 # A Line given a Rate is time-stretched in frames of about STRETCH_FRAME seconds, as ffmpeg's atempo does, each taken from
 # within STRETCH_SEARCH seconds of where the rate puts it, which spans a period of even a low voice.
 STRETCH_FRAME = 1 / 24
@@ -111,6 +115,13 @@ def prepare_reference(source, path):
                         {"ref": str(source)}, USAGE)
     write_wav(path, samples, REFERENCE_SAMPLE_RATE)
     return found
+
+
+def token_budget(path):
+    """The most tokens the WAV at `path` may be heard in."""
+    with wave.open(str(path)) as audio:
+        seconds = audio.getnframes() / audio.getframerate()
+    return math.ceil(seconds * TOKENS_PER_SECOND) + TOKEN_ALLOWANCE
 
 
 def split_media(source, directory):

@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from voxx.engines import Heard
 from voxx.models import find_model
 
 SAMPLE_RATE = 24_000
@@ -80,17 +81,19 @@ class FakeEngine:
     def design(self, text, *, model, description, language, seed):
         return _tone(text, seed, find_model(model).sample_rate or SAMPLE_RATE, f"description: {description}".encode())
 
-    def transcribe(self, path, *, model, language):
+    def transcribe(self, path, *, model, language, max_tokens):
+        # Each character is a token, as Qwen3-ASR hears Chinese.
         _crash_if("transcribe")
         with wave.open(str(path)) as audio:
             if not any(audio.readframes(audio.getnframes())):
-                return "", None
+                return Heard("", None)
         heard, heard_language = (REFERENCE_HEARD, "zh") if FakeEngine.last_read is None else (FakeEngine.last_read, None)
         spoken = json.loads(os.environ.get(SPOKEN_ENV, "[]"))
         if FakeEngine.last_read is None and FakeEngine.spoken < len(spoken):
             heard, heard_language = spoken[FakeEngine.spoken]
             FakeEngine.spoken += 1
-        return json.loads(os.environ.get(HEARD_ENV, "{}")).get(heard, heard), language or heard_language
+        heard = json.loads(os.environ.get(HEARD_ENV, "{}")).get(heard, heard)
+        return Heard(heard[:max_tokens], language or heard_language, len(heard) >= max_tokens)
 
     def align(self, path, *, model, text, language):
         _crash_if("align")

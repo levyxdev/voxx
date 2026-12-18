@@ -40,13 +40,24 @@ def transcribe(media, language=None, model_id=None, words=False):
             text = heard["transcript"].strip()
             passage = {"start": piece["start"], "end": piece["end"], "language": heard["language"] if text else None,
                        "text": text, "warnings": []}
-            if words and text:
+            if heard["ran_away"]:
+                passage["warnings"].append(_runaway_warning(model, passage))
+            elif words and text:
                 _time_words(worker, model, passage, Path(piece["path"]), warnings)
             passages.append(passage)
             progress("passage_done", index=index, total=total)
     return {"source": str(source), "model": model.id, "language": language or _most_heard(passages),
             "duration": split["duration"], "text": _joined(p["text"] for p in passages), "passages": passages,
             "warnings": warnings}
+
+
+def _runaway_warning(model, passage):
+    """The warning on a Passage the Model heard far more words in than it can hold (ADR 0015)."""
+    seconds = round(passage["end"] - passage["start"], 1)
+    return {"code": "runaway_transcript",
+            "message": f"Model {model.id} heard far more words in these {seconds:g} seconds than anyone can say, so it "
+                       "was likely repeating one phrase, as it can over music or noise: the text is wrong from where it "
+                       "starts repeating, and the Passage has no words."}
 
 
 def _time_words(worker, model, passage, path, warnings):

@@ -159,3 +159,39 @@ def test_every_language_an_mlx_audio_model_registers_has_a_name_in_mlx_audio():
         assert model.engine == "mlx-audio"
         for language in model.languages:
             assert language in mlx_audio.LANGUAGE_NAMES, (model.id, language)
+
+
+class RecordingTranscriber:
+    """Stands in for Qwen3-ASR: hears `text` in Chinese, having decoded `tokens` tokens."""
+
+    def __init__(self, text, tokens):
+        self.text, self.tokens = text, tokens
+        self.arguments = {}
+
+    def generate(self, path, **arguments):
+        self.arguments = arguments
+        return SimpleNamespace(text=self.text, language=["Chinese"], generation_tokens=self.tokens)
+
+
+def transcriber(monkeypatch, model):
+    monkeypatch.setattr(mlx_audio, "load_stt", lambda path: model)
+    engine = MlxAudioEngine()
+    engine.load(Path("/models/any"), "transcribe", extra_repos={})
+    return engine
+
+
+def test_qwen3_asr_decodes_at_most_the_token_budget_and_a_run_that_ends_by_itself_did_not_run_away(monkeypatch):
+    engine = transcriber(monkeypatch, RecordingTranscriber("你好。", 6))
+
+    heard = engine.transcribe(Path("passage.wav"), model="qwen3-asr-1.7b", language=None, max_tokens=500)
+
+    assert arguments(engine)["max_tokens"] == 500
+    assert heard == ("你好。", "zh", False)
+
+
+def test_qwen3_asr_ran_away_when_it_used_every_token(monkeypatch):
+    engine = transcriber(monkeypatch, RecordingTranscriber("跌倒，" * 166, 500))
+
+    heard = engine.transcribe(Path("passage.wav"), model="qwen3-asr-1.7b", language="zh", max_tokens=500)
+
+    assert heard.ran_away and heard.language == "zh"
