@@ -52,6 +52,11 @@ class Engine(Protocol):
         Decodes at most max_tokens tokens."""
         ...
 
+    def languages(self, path: Path, *, model: str, stretches: list[tuple[float, float]]) -> list[str | None]:
+        """The language heard in each stretch of the WAV at path, given as [start, end) seconds into it: as a BCP 47
+        tag, or None where no speech is heard or its language has no tag."""
+        ...
+
     def align(self, path: Path, *, model: str, text: str, language: str) -> list[tuple[str, float, float]]:
         """Each word of text, in order and without punctuation, with the seconds into the WAV at path where it starts
         and ends. Each Chinese character counts as a word. language is a BCP 47 tag. Raises if it cannot align text

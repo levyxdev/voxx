@@ -10,6 +10,7 @@ import pytest
 from conftest import assert_error
 
 SPOKEN = "VOXX_TEST_FAKE_SPOKEN"
+LANGUAGES = "VOXX_TEST_FAKE_LANGUAGES"
 RATE = 8_000
 
 
@@ -27,9 +28,32 @@ def write_media(path, seconds, quiet=(), rate=RATE):
     return path
 
 
+def write_speech(path, *stretches, rate=RATE):
+    """Stretches of tone, each given as (seconds, pitch in Hz) and followed by a second of silence."""
+    pieces = []
+    for seconds, pitch in stretches:
+        t = np.arange(int(seconds * rate)) / rate
+        pieces += [0.3 * np.sin(2 * np.pi * pitch * t), np.zeros(rate)]
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes((np.concatenate(pieces) * 32767).astype("<i2").tobytes())
+    return path
+
+
 def spoken(*passages):
     """What the fake Engine hears in each Passage it transcribes, in order, as [text, language]."""
     return {SPOKEN: json.dumps([list(p) for p in passages], ensure_ascii=False)}
+
+
+# Two voices the fake Engine tells apart by pitch: one speaks Chinese, the other English.
+ZH, EN = 220, 440
+
+
+def spoken_in(languages, *passages):
+    """As `spoken`, and the language the fake Engine hears in a tone of each pitch, such as {ZH: "zh"}."""
+    return {**spoken(*passages), LANGUAGES: json.dumps({str(pitch): tag for pitch, tag in languages.items()})}
 
 
 def transcribe(voxx, *args, env=None):
@@ -76,6 +100,31 @@ def test_a_recording_with_no_quiet_moment_is_cut_at_thirty_seconds(installed, tm
 
     assert [(p["start"], p["end"]) for p in data["passages"]][0][1] <= 30
     assert len(data["passages"]) == 2
+
+
+def test_a_passage_that_changes_language_is_cut_at_the_pause_where_it_does(installed, tmp_path):
+    # Qwen3-ASR names one language per Passage, and in that language the 1.7B can translate what was said in another.
+    media = write_speech(tmp_path / "mixed.wav", (8, ZH), (8, EN), (9, ZH))
+    data, _ = transcribe(installed, media, env=spoken_in({ZH: "zh", EN: "en"}, ("大家好。", "zh"), ("Hey everyone.", "en"),
+                                                         ("欢迎回来。", "zh")))
+
+    passages = data["passages"]
+    assert [(p["language"], p["text"]) for p in passages] == [("zh", "大家好。"), ("en", "Hey everyone."), ("zh", "欢迎回来。")]
+    assert passages[0]["start"] == 0 and passages[-1]["end"] == data["duration"] == 28
+    for before, after in zip(passages, passages[1:]):
+        assert before["end"] == after["start"]
+    # Each cut is in the second of silence after a stretch.
+    assert 8 < passages[0]["end"] < 9 and 17 < passages[1]["end"] < 18
+    assert data["text"] == "大家好。 Hey everyone. 欢迎回来。"
+    assert data["language"] == "zh"
+
+
+def test_a_passage_heard_in_one_language_is_not_cut_at_its_pauses(installed, tmp_path):
+    # A stretch in which no language is heard, such as a cough, takes the language around it.
+    media = write_speech(tmp_path / "talk.wav", (8, ZH), (2, 300), (8, ZH))
+    data, _ = transcribe(installed, media, env=spoken_in({ZH: "zh"}, ("大家好，欢迎回来。", "zh")))
+
+    assert [(p["start"], p["end"], p["text"]) for p in data["passages"]] == [(0, 21, "大家好，欢迎回来。")]
 
 
 def test_language_names_the_language_of_every_passage(installed, tmp_path):

@@ -35,20 +35,30 @@ def transcribe(media, language=None, model_id=None, words=False):
         total = len(split["passages"])
         progress("transcription_started", duration=split["duration"], passages=total)
         for index, piece in enumerate(split["passages"], start=1):
-            heard = worker.call("transcribe_line", model=model.id, engine=model.engine, model_path=str(model_dir(model)),
-                                capability="transcribe", language=language, path=piece["path"])
-            text = heard["transcript"].strip()
-            passage = {"start": piece["start"], "end": piece["end"], "language": heard["language"] if text else None,
-                       "text": text, "warnings": []}
-            if heard["ran_away"]:
-                passage["warnings"].append(_runaway_warning(model, passage))
-            elif words and text:
-                _time_words(worker, model, passage, Path(piece["path"]), warnings)
-            passages.append(passage)
+            # In one language the Model can translate or drop what was said in another (ADR 0016).
+            parts = [piece] if language is not None else worker.call(
+                "cut_where_language_changes", model=model.id, engine=model.engine, model_path=str(model_dir(model)),
+                capability="transcribe", passage=piece)["passages"]
+            for part in parts:
+                passages.append(_transcribe_passage(worker, model, language, words, part, warnings))
             progress("passage_done", index=index, total=total)
     return {"source": str(source), "model": model.id, "language": language or _most_heard(passages),
             "duration": split["duration"], "text": _joined(p["text"] for p in passages), "passages": passages,
             "warnings": warnings}
+
+
+def _transcribe_passage(worker, model, language, words, piece, warnings):
+    """The Passage whose WAV, start and end `piece` gives, as the Transcript lists it."""
+    heard = worker.call("transcribe_line", model=model.id, engine=model.engine, model_path=str(model_dir(model)),
+                        capability="transcribe", language=language, path=piece["path"])
+    text = heard["transcript"].strip()
+    passage = {"start": piece["start"], "end": piece["end"], "language": heard["language"] if text else None,
+               "text": text, "warnings": []}
+    if heard["ran_away"]:
+        passage["warnings"].append(_runaway_warning(model, passage))
+    elif words and text:
+        _time_words(worker, model, passage, Path(piece["path"]), warnings)
+    return passage
 
 
 def _runaway_warning(model, passage):

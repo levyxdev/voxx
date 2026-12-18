@@ -314,3 +314,44 @@ def test_transcribe_reads_back_a_video_of_narrated_lines_with_their_words(instal
     # Speech never uses up the token budget, so no Passage is taken for one that ran away.
     assert passage["warnings"] == []
     assert passage["words"] and all(0 <= w["start"] <= w["end"] <= data["duration"] for w in passage["words"])
+
+
+MIXED = [("zh", "大家好，这是我最近一个人做的小工具，它能帮你把重复的事情自动做完。"),
+         ("en", "Hey everyone, this is a little tool I've been building on my own. It takes care of the boring, "
+                "repetitive stuff for you."),
+         ("zh", "今天想跟你聊一个特别实用的小技巧，学会了能帮你每天省下不少时间。")]
+
+
+@pytest.mark.parametrize("transcriber", ["qwen3-asr-0.6b", "qwen3-asr-1.7b"])
+def test_transcribe_keeps_each_language_of_a_recording_that_changes_language(installed_models, transcriber, tmp_path):
+    # In one Passage tagged English, the 1.7B translated the Chinese into English or dropped it, and the 0.6B tagged
+    # Chinese dropped the English (ADR 0016).
+    from voxx.self_check import error_rate
+
+    for needed in ("qwen3-tts-1.7b-customvoice", "qwen3-forcedaligner-0.6b", "qwen3-asr-0.6b", transcriber):
+        if needed not in installed_models:
+            pytest.skip(f"{needed} is not installed")
+    pieces, rate = [], 24_000
+    for number, (language, text) in enumerate(MIXED):
+        out = tmp_path / f"out-{number}"
+        [line] = narrate("qwen3-tts-1.7b-customvoice", {"language": language, "seed": 42,
+                                                       "lines": [{"id": "said", "text": text}]}, out)
+        with wave.open(str(out / line["audio"])) as audio:
+            assert audio.getframerate() == rate
+            pieces += [np.frombuffer(audio.readframes(audio.getnframes()), "<i2"), np.zeros(rate // 2, "<i2")]
+    media = tmp_path / "mixed.wav"
+    with wave.open(str(media), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(np.concatenate(pieces).tobytes())
+    assert sum(len(p) for p in pieces) / rate <= 30, "the recording must be one Passage"
+
+    code, result = real_voxx("transcribe", media, "--model", transcriber)
+
+    assert code == 0, result
+    data = result["data"]
+    assert [p["language"] for p in data["passages"]] == [language for language, _ in MIXED], data["text"]
+    for passage, (_, text) in zip(data["passages"], MIXED):
+        assert error_rate(text, passage["text"]) <= 0.15, passage["text"]
+    assert data["language"] == "zh"

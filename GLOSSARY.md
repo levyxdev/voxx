@@ -41,7 +41,7 @@ What is said in a Media File, as voxx heard it: its text and language, Passage b
 _Avoid_: subtitles, captions, transcription result
 
 **Passage**:
-A stretch of a Media File of at most thirty seconds, cut where it is quietest, transcribed and timed on its own, in the language heard in it.
+A stretch of a Media File of at most thirty seconds, cut where it is quietest and at any pause where the language heard changes, transcribed and timed on its own, in the language heard in it.
 _Avoid_: segment, chunk, Line (a Line is read, a Passage is heard)
 
 ### Voices

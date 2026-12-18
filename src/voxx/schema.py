@@ -666,9 +666,10 @@ COMMANDS = {
         "usage": "voxx transcribe <media> [--language <language>] [--model <model>] [--words]",
         "description": "Print the Transcript of an audio or video file: what is said, Passage by Passage. voxx decodes "
                        "WAV, MP3 and FLAC itself, and other formats, video included, with ffmpeg. The file is cut into "
-                       "Passages of at most 30 seconds where it is quietest, and each is transcribed in its own "
-                       "language. Uses the installed transcribing Model that hears best (qwen3-asr-1.7b before "
-                       "qwen3-asr-0.6b) unless --model names one.",
+                       "Passages of at most 30 seconds where it is quietest and, unless --language is given, at "
+                       "each pause where the language heard changes, and each is transcribed in its own language. "
+                       "Uses the installed transcribing Model that hears best (qwen3-asr-1.7b before qwen3-asr-0.6b) "
+                       "unless --model names one.",
         "arguments": {
             "$schema": DRAFT,
             "type": "object",

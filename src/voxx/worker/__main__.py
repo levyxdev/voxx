@@ -8,7 +8,8 @@ import traceback
 from pathlib import Path
 from typing import cast
 
-from voxx.audio import finish, prepare_reference, split_media, stretch, token_budget, write_wav
+from voxx.audio import (cut_where_language_changes, finish, prepare_reference, split_media, stretch, token_budget,
+                        write_wav)
 from voxx.engines import load_engine
 from voxx.models import extra_repo_paths, find_model
 from voxx.narration import AS_READ
@@ -53,6 +54,12 @@ class Worker:
     def split_media(self, *, source, directory):
         return split_media(Path(source), Path(directory))
 
+    def cut_where_language_changes(self, *, model, engine, model_path, capability, passage):
+        """The Passage, or its parts if the Model hears its language change at a pause (ADR 0016)."""
+        hearer = self._engine(model, engine, model_path, capability)
+        return {"passages": cut_where_language_changes(
+            passage, lambda stretches: hearer.languages(Path(passage["path"]), model=model, stretches=stretches))}
+
     def align_line(self, *, model, engine, model_path, capability, text, language, path):
         """The Line's words as [word, start, end], or why the Model could not align them: that costs the Line only its words."""
         aligner = self._engine(model, engine, model_path, capability)
@@ -79,7 +86,8 @@ def main():
     worker = Worker()
     methods = {"synthesize_line": worker.synthesize_line, "transcribe_line": worker.transcribe_line,
                "align_line": worker.align_line, "prepare_reference": worker.prepare_reference,
-               "split_media": worker.split_media, "shutdown": lambda: None}
+               "split_media": worker.split_media, "cut_where_language_changes": worker.cut_where_language_changes,
+               "shutdown": lambda: None}
     for line in sys.stdin:
         request = json.loads(line)
         response = {"jsonrpc": "2.0", "id": request.get("id")}

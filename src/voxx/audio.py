@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import warnings
 import wave
+from pathlib import Path
 
 import numpy as np
 import pyloudnorm
@@ -33,6 +34,13 @@ MEDIA_SAMPLE_RATE = 16_000
 PASSAGE_MAX = 30
 PASSAGE_SEARCH = 10
 QUIET_SPAN = 0.1
+# Qwen3-ASR names one language per Passage, and in that language can translate or drop what was said in another, so a
+# Passage is also cut where the language changes. The language is heard stretch by stretch: a stretch ends in the middle
+# of a pause, at least PAUSE seconds whose every QUIET_SPAN is PAUSE_DEPTH below the Passage's loudest, and is at least
+# STRETCH_MIN seconds long, since a language is hard to tell in less (ADR 0016).
+PAUSE = 0.3
+PAUSE_DEPTH = 10 ** (-30 / 20)
+STRETCH_MIN = 1.0
 # A recording is decoded in at most TOKENS_PER_SECOND tokens per second of it and TOKEN_ALLOWANCE more, far beyond the
 # fastest speech (Chinese is about a token a character), so a Model that runs out of them was repeating itself (ADR 0015).
 TOKENS_PER_SECOND = 20
@@ -150,6 +158,52 @@ def passage_bounds(samples, sample_rate):
         bounds.append((start, cut))
         start = cut
     return bounds + [(start, len(samples))]
+
+
+def cut_where_language_changes(passage, hear):
+    """Cuts the Passage given as split_media lists it at each pause where the language heard changes. `hear` takes
+    [start, end) seconds into the Passage of each of its stretches and returns the language heard in each, or None
+    where none is. Returns the Passage alone, or its parts, written beside it, with each one's path, start and end."""
+    path = Path(passage["path"])
+    samples = _read_media(path)
+    bounds = stretch_bounds(samples, MEDIA_SAMPLE_RATE)
+    if len(bounds) == 1:
+        return [passage]
+    languages = hear([(start / MEDIA_SAMPLE_RATE, end / MEDIA_SAMPLE_RATE) for start, end in bounds])
+    runs = []  # [start, end, language] of each run of stretches heard in one language
+    for (start, end), language in zip(bounds, languages):
+        if runs and language in (None, runs[-1][2]):
+            runs[-1][1] = end
+        elif runs and runs[-1][2] is None:
+            runs[-1][1:] = [end, language]
+        else:
+            runs.append([start, end, language])
+    if len(runs) == 1:
+        return [passage]
+    parts = []
+    for number, (start, end, _) in enumerate(runs, start=1):
+        part = path.with_name(f"{path.stem}-{number}.wav")
+        write_wav(part, samples[start:end], MEDIA_SAMPLE_RATE)
+        parts.append({"path": str(part), "start": round(passage["start"] + start / MEDIA_SAMPLE_RATE, 3),
+                      "end": round(passage["start"] + end / MEDIA_SAMPLE_RATE, 3)})
+    parts[-1]["end"] = passage["end"]
+    return parts
+
+
+def stretch_bounds(samples, sample_rate):
+    """[start, end) of each stretch of a Passage, in samples: contiguous, covering every sample, each cut in the middle
+    of a pause and at least STRETCH_MIN seconds long. A Passage without such a pause is one stretch."""
+    span, shortest = round(QUIET_SPAN * sample_rate), STRETCH_MIN * sample_rate
+    energy = uniform_filter1d(samples.astype(np.float64) ** 2, span, mode="nearest")
+    quiet = np.concatenate([[False], energy < energy.max() * PAUSE_DEPTH**2, [False]])
+    edges = np.flatnonzero(quiet[1:] != quiet[:-1])
+    cuts = []
+    for begin, end in zip(edges[::2], edges[1::2]):
+        cut = (begin + end) // 2
+        if (end - begin >= PAUSE * sample_rate and cut - (cuts[-1] if cuts else 0) >= shortest
+                and len(samples) - cut >= shortest):
+            cuts.append(int(cut))
+    return list(zip([0, *cuts], [*cuts, len(samples)]))
 
 
 def _read_media(source):

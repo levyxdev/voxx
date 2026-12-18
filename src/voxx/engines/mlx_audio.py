@@ -29,6 +29,8 @@ LANGUAGE_NAMES = {"zh": "chinese", "en": "english", "ja": "japanese", "ko": "kor
                   "sw": "swahili", "tl": "tagalog"}
 # Qwen3-ASR names the language it heard in English too.
 LANGUAGE_TAGS = {name: tag for tag, name in LANGUAGE_NAMES.items()}
+# Qwen3-ASR writes "language <name><asr_text>" before what it heard: at most four tokens, for "Macedonian".
+LANGUAGE_TOKENS = 4
 
 
 # Ming-3.0-tts's words for the values of each Delivery Control (its cookbook's "Speech Control").
@@ -148,9 +150,16 @@ class MlxAudioEngine:
         ran_away = result.generation_tokens >= max_tokens
         if language is not None:
             return Heard(result.text, language, ran_away)
-        # One name per stretch mlx-audio cut the audio into, the first of which speaks for it.
-        heard = result.language[0] if isinstance(result.language, list) and result.language else result.language
-        return Heard(result.text, LANGUAGE_TAGS.get(str(heard).lower()), ran_away)
+        return Heard(result.text, _tag(result.language), ran_away)
+
+    def languages(self, path, *, model, stretches):
+        samples = np.asarray(load_audio(str(path), sr=self.model.sample_rate))
+        heard = []
+        for start, end in stretches:
+            piece = samples[round(start * self.model.sample_rate):round(end * self.model.sample_rate)]
+            heard.append(_tag(self.model.generate(piece, max_tokens=LANGUAGE_TOKENS, verbose=False).language))
+        mx.clear_cache()
+        return heard
 
     def align(self, path, *, model, text, language):
         if hasattr(self.model, "word_boundary_head"):
@@ -191,3 +200,10 @@ def _cohere_pieces(model, path, text, language):
     if missed:
         raise ValueError(f"{len(missed)} words were not aligned: {error}")
     return [(piece, float(start), float(end)) for piece, start, end in timed]
+
+
+def _tag(heard):
+    """The BCP 47 tag of the language Qwen3-ASR named, or None. mlx-audio gives one name per stretch it cut the audio
+    into, the first of which speaks for it."""
+    heard = heard[0] if isinstance(heard, list) and heard else heard
+    return None if heard is None else LANGUAGE_TAGS.get(str(heard).lower())

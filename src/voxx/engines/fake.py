@@ -29,6 +29,10 @@ REFERENCE_HEARD = "这是我自己的声音。"
 # A JSON list of what the fake Engine hears, as [text, language], in each recording it did not read itself, in the
 # order this worker transcribes them, such as the Passages of a Media File; after the last, it hears REFERENCE_HEARD.
 SPOKEN_ENV = "VOXX_TEST_FAKE_SPOKEN"
+# A JSON object from a tone's pitch in Hz to the language, as a BCP 47 tag, the fake Engine hears a stretch of that tone
+# in, as if each pitch were a voice speaking one language; it hears no language in a stretch of any other pitch or of
+# silence.
+LANGUAGES_ENV = "VOXX_TEST_FAKE_LANGUAGES"
 # A JSON object from a Line's text to the [word, start, end] list the fake Engine aligns it to instead, or to the
 # error it fails with; any other Line's words are spread evenly over the sound in its WAV.
 ALIGNED_ENV = "VOXX_TEST_FAKE_ALIGNED"
@@ -94,6 +98,19 @@ class FakeEngine:
             FakeEngine.spoken += 1
         heard = json.loads(os.environ.get(HEARD_ENV, "{}")).get(heard, heard)
         return Heard(heard[:max_tokens], language or heard_language, len(heard) >= max_tokens)
+
+    def languages(self, path, *, model, stretches):
+        by_pitch = {float(pitch): tag for pitch, tag in json.loads(os.environ.get(LANGUAGES_ENV, "{}")).items()}
+        with wave.open(str(path)) as audio:
+            rate = audio.getframerate()
+            samples = np.frombuffer(audio.readframes(audio.getnframes()), "<i2").astype(np.float64)
+        heard = []
+        for start, end in stretches:
+            piece = samples[round(start * rate):round(end * rate)]
+            spectrum = np.abs(np.fft.rfft(piece))
+            pitch = np.fft.rfftfreq(len(piece), 1 / rate)[np.argmax(spectrum)] if spectrum.any() else None
+            heard.append(next((tag for p, tag in by_pitch.items() if pitch and abs(pitch - p) < p / 10), None))
+        return heard
 
     def align(self, path, *, model, text, language):
         _crash_if("align")

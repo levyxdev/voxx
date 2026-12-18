@@ -1,6 +1,6 @@
 # voxx also transcribes the speech in audio and video files, with `voxx transcribe`
 
-2026-12-18: Passages are now at most thirty seconds, and a Passage whose Model runs away is flagged ([ADR 0015](0015-passages-are-at-most-thirty-seconds.md)).
+2026-12-18: Passages are now at most thirty seconds, and a Passage whose Model runs away is flagged ([ADR 0015](0015-passages-are-at-most-thirty-seconds.md)). A Passage is also cut where its language changes ([ADR 0016](0016-a-passage-is-cut-where-its-language-changes.md)).
 
 voxx registered Qwen3-ASR and Qwen3-ForcedAligner only to check Lines and time their words, and DESIGN.md kept `transcribe` and `align` internal. But an agent working on a demo video also needs to read what is said in a recording or a video, such as a screen recording's voice-over or a meeting, and the Models, the install flow, the worker and its lock were all there already. So `voxx transcribe <media>` now prints the Transcript of any audio or video file: its text and its language, Passage by Passage; with `--words`, each word's start and end too. voxx now listens as well as speaks, and is still local, agent-only and CLI-only.
 
