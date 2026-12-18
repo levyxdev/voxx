@@ -4,12 +4,16 @@ from typing import Any
 
 import mlx.core as mx
 import numpy as np
+from mlx_audio.stt.models.cohere_asr_v2.alignment import (QUIET_EDGE_MIN_DURATION, ReferenceAligner,
+                                                          _detect_quiet_spans, _frame_rms)
 from mlx_audio.stt.utils import load as load_stt
+from mlx_audio.stt.utils import load_audio
 from mlx_audio.tts.models.bailingmm.bailingmm import ming3_instruction
 from mlx_audio.tts.utils import load as load_tts
 
 from voxx.engines import Heard
 from voxx.output import BUG_HINT, VoxxError
+from voxx.words import regroup, split_words
 
 # MLX keeps freed Metal buffers for reuse, by default up to the whole memory limit, and the worker holds a reader, an
 # aligner and a transcriber at once: on a 16 GB Mac that ran the machine out of memory. Keep at most this much cached.
@@ -149,7 +153,41 @@ class MlxAudioEngine:
         return Heard(result.text, LANGUAGE_TAGS.get(str(heard).lower()), ran_away)
 
     def align(self, path, *, model, text, language):
-        # The aligner splits the text into words itself: by character for Chinese, by space for English.
+        if hasattr(self.model, "word_boundary_head"):
+            # Cohere Transcribe 2 cuts the text into its own tokens, splitting English words and joining some Chinese
+            # characters, so its times are given back word by word as Qwen3-ForcedAligner splits them.
+            pieces = _cohere_pieces(self.model, path, text, language)
+            mx.clear_cache()
+            return regroup(split_words(text, language), pieces)
+        # Qwen3-ForcedAligner splits the text into words itself: by character for Chinese, by space for English.
         result = self.model.generate(str(path), text=text, language=LANGUAGE_NAMES[language])
         mx.clear_cache()
         return [(item.text, item.start_time, item.end_time) for item in result]
+
+
+def _cohere_pieces(model, path, text, language):
+    """Cohere Transcribe 2's forced alignment of text with the WAV at path, as [piece, start, end]: its encoder alone,
+    with no decoding, as `generate(word_timestamps=True)` times the transcript it decodes. mlx-audio reaches this path
+    only through private names, so a new mlx-audio may move them; the real-Model tests would then fail."""
+    wav = load_audio(str(path), sr=model.sample_rate)
+    features, lengths = model._frontend([wav])
+    features = features.astype(model.model["encoder"].subsampler.layers[0].weight.dtype)
+    _, _, states = model.encode(features, lengths, timestamps=True)
+    length = int(lengths[0].item())
+    ctc, boundary = model._alignment_logits(states, features, length)
+    samples = np.asarray(wav)
+    chunk = {"ctc": ctc, "boundary": boundary, "length": length, "offset": 0.0, "text": text,
+             "silence_spans": _detect_quiet_spans(samples, model.sample_rate),
+             "edge_silence_spans": _detect_quiet_spans(samples, model.sample_rate, min_duration=QUIET_EDGE_MIN_DURATION),
+             "frame_rms": _frame_rms(samples, model.sample_rate)}
+    config, frontend = model.config, model._frontend.config
+    aligner = ReferenceAligner(model._tokenizer, window=config.word_boundary_window_frames,
+                               penalty=config.word_boundary_penalty,
+                               min_duration=config.word_boundary_min_duration_frames,
+                               subsampling_factor=config.encoder_config["subsampling_factor"],
+                               alignment_tokenizer=model._alignment_tokenizer,
+                               hop_duration=frontend.hop_length / frontend.sample_rate)
+    timed, missed, error = aligner.align_across(text, language, [chunk])
+    if missed:
+        raise ValueError(f"{len(missed)} words were not aligned: {error}")
+    return [(piece, float(start), float(end)) for piece, start, end in timed]

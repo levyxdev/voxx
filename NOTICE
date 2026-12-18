@@ -20,6 +20,10 @@ voxx builds on the following third-party projects:
   https://github.com/QwenLM/Qwen3-TTS
   https://github.com/QwenLM/Qwen3-ASR
 
+- Cohere Transcribe 2 Nano (Apache License 2.0)
+  Copyright Cohere
+  https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano
+
 - VoxCPM (Apache License 2.0)
   Copyright OpenBMB
   https://github.com/OpenBMB/VoxCPM

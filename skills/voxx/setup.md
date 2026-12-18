@@ -19,7 +19,7 @@ voxx downloads a Model only through `voxx install <model>`, and no other command
 2. Run `voxx install <model>` for each one they agree to, in the background if your shell would time out: a Model is one to three GB.
 3. If a download stops or fails, run the same `install` again: it resumes where it stopped. When Hugging Face is slow or unreachable, such as from mainland China, set `HF_ENDPOINT` to a mirror, for example `HF_ENDPOINT=https://hf-mirror.com`, for that `install`.
 
-Only the Model that reads must be installed. The aligner, which adds word timings for Subtitles, is worth offering too: without it every Line warns `aligner_not_installed`, with the same `details`. The transcriber is needed only for `narrate --check` and `voice design --check`, for `voice add` without `--ref-text`, and for `transcribe`; offer it when one of those comes up. `qwen3-asr-0.6b` serves them all; `transcribe` prefers `qwen3-asr-1.7b`, which hears better and is worth offering when the user transcribes recordings or videos.
+Only the Model that reads must be installed. The aligner, which adds word timings for Subtitles, is worth offering too: without it every Line warns `aligner_not_installed`, with the same `details`. That names `cohere-transcribe-2.0-nano`, on audition as the aligner; Cantonese and Russian Lines need `qwen3-forcedaligner-0.6b` instead. The transcriber is needed only for `narrate --check` and `voice design --check`, for `voice add` without `--ref-text`, and for `transcribe`; offer it when one of those comes up. `qwen3-asr-0.6b` serves them all; `transcribe` prefers `qwen3-asr-1.7b`, which hears better and is worth offering when the user transcribes recordings or videos.
 
 ## Check
 

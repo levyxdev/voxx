@@ -67,7 +67,8 @@ PRESET_SAMPLE_RATES = {"qwen3-tts-1.7b-customvoice": 24_000, "ming-3.0-tts-0.5b"
 
 @pytest.fixture(params=list(PRESET_SAMPLE_RATES))
 def model(request, installed_models):
-    # Every narrate times its Lines' words with Qwen3-ForcedAligner and transcribes them back with Qwen3-ASR.
+    # Every narrate times its Lines' words with the installed aligner (Cohere Transcribe 2 Nano before
+    # Qwen3-ForcedAligner) and transcribes them back with Qwen3-ASR.
     for needed in (request.param, "qwen3-forcedaligner-0.6b", "qwen3-asr-0.6b"):
         if needed not in installed_models:
             pytest.skip(f"{needed} is not installed")
@@ -107,8 +108,25 @@ def test_a_real_model_reads_short_lines_that_qwen3_asr_transcribes_almost_word_f
         assert line["error_rate"] <= 0.25, (line["id"], line["text"], line["transcript"])
 
 
+ALIGNERS = ("cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b")
+
+
+@pytest.fixture(params=ALIGNERS)
+def only_aligner(request, real_home, installed_models):
+    """The one aligner installed in this test's $VOXX_HOME: the other is left out, so narrate times words with this one."""
+    if request.param not in installed_models:
+        pytest.skip(f"{request.param} is not installed")
+    shared = (real_home / "models").resolve()
+    (real_home / "models").unlink()
+    (real_home / "models").mkdir()
+    for installed in shared.iterdir():
+        if installed.name not in ALIGNERS or installed.name == request.param:
+            (real_home / "models" / installed.name).symlink_to(installed)
+    return request.param
+
+
 @pytest.mark.parametrize("language", ["zh", "en", "fr"])
-def test_qwen3_forcedaligner_times_every_word_of_short_lines(model, language, tmp_path):
+def test_each_aligner_times_every_word_of_short_lines(model, only_aligner, language, tmp_path):
     out = tmp_path / "out"
     for line in narrate(model, {**NARRATIONS[language], "seed": 42}, out):
         words = line["words"]
@@ -123,8 +141,8 @@ def test_qwen3_forcedaligner_times_every_word_of_short_lines(model, language, tm
         for word in words:
             assert previous_end <= word["start"] <= word["end"] <= seconds, words
             previous_end = word["end"]
-        # The speech fills the audio but for 50 ms of silence at each end, so the words should too, within the
-        # aligner's 80 ms steps.
+        # The speech fills the audio but for 50 ms of silence at each end, so the words should too, within
+        # Qwen3-ForcedAligner's 80 ms steps.
         assert words[0]["start"] < 0.4 and words[-1]["end"] > seconds - 0.4, (seconds, words)
 
 

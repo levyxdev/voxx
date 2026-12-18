@@ -137,6 +137,9 @@ VOXCPM2_LANGUAGES = ("zh", "en", "ar", "my", "da", "nl", "fi", "fr", "de", "el",
 # The pinned revision's config.json (support_languages, checked 2026-11-17) but Japanese and Korean: mlx-audio splits
 # their words with nagisa and soynlp, which voxx does not install.
 QWEN3_ALIGNER_LANGUAGES = ("zh", "yue", "en", "de", "es", "fr", "it", "pt", "ru")
+# The languages of Cohere Transcribe 2's model card that Qwen3-ForcedAligner aligns too: it would also align Arabic,
+# Dutch, Greek, Polish and Vietnamese, and Japanese and Korean, which voxx has not split into words or checked.
+COHERE_ALIGNER_LANGUAGES = ("zh", "en", "de", "es", "fr", "it", "pt")
 # Ming-3.0-tts reads these languages (its cookbook's "Target languages"); its dialects are not offered.
 MING_LANGUAGES = ("zh", "en", "ja", "ko", "de", "fr", "es")
 REGISTRY = (
@@ -154,6 +157,12 @@ REGISTRY = (
     Model("qwen3-tts-1.7b-base", "mlx-audio", ("clone",), QWEN3_TTS_LANGUAGES,
           "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit", "e7dd0585652209fa0d7783659aad4e8a324de11c", 3_104_158_788,
           _apache("https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"), QWEN3_TTS_CODE, VERIFIED, 24_000),
+    # On audition as the aligner, checked 2026-12-18 (docs/research/asr-aligners-2026-12.md). Installed, it times the
+    # words of every language it aligns in place of Qwen3-ForcedAligner, which still times Cantonese and Russian.
+    Model("cohere-transcribe-2.0-nano", "mlx-audio", ("align",), COHERE_ALIGNER_LANGUAGES,
+          "mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f", 568_353_821,
+          _apache("https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"),
+          _apache("https://github.com/huggingface/transformers"), "2026-12-18"),
     Model("qwen3-forcedaligner-0.6b", "mlx-audio", ("align",), QWEN3_ALIGNER_LANGUAGES,
           "mlx-community/Qwen3-ForcedAligner-0.6B-8bit", "0e1a68e91d815300c7c9754b2a7639378b23db15", 1_276_475_979,
           _apache("https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B"), QWEN3_ASR_CODE, VERIFIED),
@@ -377,9 +386,11 @@ def transcriber_for(model, language):
 
 
 def aligner_for(model, language):
-    """The Model that times the words of a Line this Model read in this language: the first on the same Engine that
-    can. None if no Model can."""
-    return _listener_for(model, language, "align")
+    """The Model that times the words of a Line this Model read in this language: the first installed one on the same
+    Engine that can, else the first that can, to ask the user to install. None if no Model can."""
+    aligners = [m for m in models() if "align" in m.capabilities and m.engine == model.engine
+                and (language is None or language in m.languages)]
+    return next((m for m in aligners if is_installed(m)), aligners[0] if aligners else None)
 
 
 def _listener_for(model, language, capability):

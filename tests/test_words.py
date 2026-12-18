@@ -8,6 +8,8 @@ import wave
 import pytest
 from conftest import line_audio
 
+from voxx.words import regroup, split_words
+
 ALIGNED = "VOXX_TEST_FAKE_ALIGNED"
 
 
@@ -119,3 +121,29 @@ def test_narrate_without_the_aligner_installed_reads_every_line_without_words_an
                                       "license_url": "https://huggingface.co/voxx-test/fake-aligner",
                                       "command": "voxx install fake-aligner"}
     assert hub.requests == []
+
+
+@pytest.mark.parametrize(("text", "language", "words"), [
+    ("打开 Settings 页面，把 API Key 粘贴进去。", "zh", ["打", "开", "Settings", "页", "面", "把", "API", "Key", "粘", "贴", "进", "去"]),
+    ("点 Save-All 保存", "zh", ["点", "Save", "All", "保", "存"]),
+    ("Don't click the built-in “Save” button, 好吗？", "en", ["Don't", "click", "the", "builtin", "Save", "button", "好", "吗"]),
+    ("Voici la façon d'envoyer 2 fichiers.", "fr", ["Voici", "la", "façon", "d'envoyer", "2", "fichiers"]),
+])
+def test_text_splits_into_words_as_qwen3_forcedaligner_splits_it(text, language, words):
+    assert split_words(text, language) == words
+
+
+def test_pieces_cut_up_otherwise_time_each_word_from_its_first_to_its_last_letter():
+    pieces = [("打", 0.0, 0.16), ("开", 0.16, 0.32), ("S", 0.32, 0.56), ("et", 0.56, 0.71), ("ting", 0.71, 0.8),
+              ("s", 0.8, 0.88), ("然后", 3.12, 3.2), ("API", 3.2, 3.5)]
+
+    timed = regroup(["打", "开", "Settings", "然", "后", "api"], pieces)
+
+    assert [(w, round(s, 3), round(e, 3)) for w, s, e in timed] == [
+        ("打", 0.0, 0.16), ("开", 0.16, 0.32), ("Settings", 0.32, 0.88), ("然", 3.12, 3.16), ("后", 3.16, 3.2),
+        ("api", 3.2, 3.5)]
+
+
+def test_pieces_that_do_not_spell_out_the_words_cannot_be_regrouped():
+    with pytest.raises(ValueError):
+        regroup(["打", "开"], [("打", 0.0, 0.16)])

@@ -1,8 +1,13 @@
+import pytest
+
+import voxx.models as voxx_models
+
 # Each Model's capabilities, download size, license, and the date its license was checked.
 REAL_MODELS = {
     "qwen3-tts-1.7b-customvoice": (["preset_voice"], 3_080_141_538, "Apache-2.0", "2026-10-30"),
     "qwen3-tts-1.7b-base": (["clone"], 3_104_158_788, "Apache-2.0", "2026-10-30"),
     "voxcpm2": (["clone", "design"], 3_226_617_581, "Apache-2.0", "2026-10-30"),
+    "cohere-transcribe-2.0-nano": (["align"], 568_353_821, "Apache-2.0", "2026-12-18"),
     "qwen3-forcedaligner-0.6b": (["align"], 1_276_475_979, "Apache-2.0", "2026-10-30"),
     "qwen3-asr-0.6b": (["transcribe"], 1_010_773_761, "Apache-2.0", "2026-10-30"),
     "qwen3-asr-1.7b": (["transcribe"], 2_467_859_030, "Apache-2.0", "2026-11-17"),
@@ -43,6 +48,10 @@ def test_models_lists_every_registered_model_with_its_license(voxx):
                                               "tl", "th", "tr", "vi"]
     # The aligner's 11 languages but Japanese and Korean, whose word splitters mlx-audio would need extra packages for.
     assert models["qwen3-forcedaligner-0.6b"]["languages"] == ["zh", "yue", "en", "de", "es", "fr", "it", "pt", "ru"]
+    # On audition: Cohere Transcribe 2's languages that Qwen3-ForcedAligner aligns too, so it lacks Cantonese and Russian.
+    assert models["cohere-transcribe-2.0-nano"]["languages"] == ["zh", "en", "de", "es", "fr", "it", "pt"]
+    assert (models["cohere-transcribe-2.0-nano"]["repo"], models["cohere-transcribe-2.0-nano"]["revision"]) == (
+        "mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f")
     assert models["ming-3.0-tts-0.5b"]["sample_rate"] == 44_100
     assert models["ming-3.0-tts-0.5b"]["repo"] == "mlx-community/Ming-3.0-tts-0.5B-8bit"
     assert models["ming-3.0-tts-0.5b"]["revision"] == "d0d1da6f627e4b3f20cc2db6ba4aee86d45343ad"
@@ -87,3 +96,28 @@ def test_models_can_be_filtered_by_install_state(installed):
 
 def test_installed_and_not_installed_together_are_an_argument_error(voxx):
     assert voxx("models", "--installed", "--not-installed").exit_code == 2
+
+
+@pytest.mark.parametrize(("installed", "language", "aligner"), [
+    # Installed, the Model on audition times the languages it aligns, and Qwen3-ForcedAligner the rest.
+    ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "zh", "cohere-transcribe-2.0-nano"),
+    ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "en", "cohere-transcribe-2.0-nano"),
+    ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "yue", "qwen3-forcedaligner-0.6b"),
+    ({"cohere-transcribe-2.0-nano", "qwen3-forcedaligner-0.6b"}, "ru", "qwen3-forcedaligner-0.6b"),
+    # An installed aligner comes before one that is not.
+    ({"qwen3-forcedaligner-0.6b"}, "zh", "qwen3-forcedaligner-0.6b"),
+    ({"cohere-transcribe-2.0-nano"}, "yue", "qwen3-forcedaligner-0.6b"),
+    # With none installed, the first that aligns the language is the one to ask the user to install.
+    (set(), "zh", "cohere-transcribe-2.0-nano"),
+    (set(), "ru", "qwen3-forcedaligner-0.6b"),
+])
+def test_a_line_is_aligned_by_the_first_installed_aligner_that_reads_its_language(monkeypatch, installed, language,
+                                                                                  aligner):
+    monkeypatch.setattr(voxx_models, "is_installed", lambda m: m.id in installed)
+
+    chosen = voxx_models.aligner_for(voxx_models.find_model("voxcpm2"), language)
+    assert chosen is not None and chosen.id == aligner
+
+
+def test_no_aligner_for_a_language_none_aligns():
+    assert voxx_models.aligner_for(voxx_models.find_model("voxcpm2"), "ja") is None

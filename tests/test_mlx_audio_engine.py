@@ -195,3 +195,17 @@ def test_qwen3_asr_ran_away_when_it_used_every_token(monkeypatch):
     heard = engine.transcribe(Path("passage.wav"), model="qwen3-asr-1.7b", language="zh", max_tokens=500)
 
     assert heard.ran_away and heard.language == "zh"
+
+
+def test_cohere_transcribe_times_the_words_as_qwen3_forcedaligner_splits_them(monkeypatch):
+    # Cohere Transcribe 2 marks itself with its word boundary head; its pieces cut "Settings" up and join "然后".
+    monkeypatch.setattr(mlx_audio, "load_stt", lambda path: SimpleNamespace(word_boundary_head=object()))
+    monkeypatch.setattr(mlx_audio, "_cohere_pieces", lambda model, path, text, language: [
+        ("打", 0.0, 0.16), ("开", 0.16, 0.32), ("Set", 0.32, 0.6), ("tings", 0.6, 0.88), ("然后", 1.0, 1.2)])
+    engine = MlxAudioEngine()
+    engine.load(Path("/models/any"), "align", extra_repos={})
+
+    words = engine.align(Path("line.wav"), model="cohere-transcribe-2.0-nano", text="打开 Settings，然后", language="zh")
+
+    assert [w for w, _, _ in words] == ["打", "开", "Settings", "然", "后"]
+    assert words[2][1:] == (0.32, 0.88)

@@ -110,9 +110,12 @@ Only Models whose weight license allows commercial use are registered ([ADR 0003
 | Cloned Voice (for comparison) | Qwen3-TTS-12Hz-1.7B-Base |
 | Preset Voice, Cloned Voice, voice design, Delivery Control | Ming-3.0-tts-0.5B (levyxdev/voxx#33) |
 | Voice design (10 languages) | Qwen3-TTS-12Hz-1.7B-VoiceDesign (levyxdev/voxx#36) |
-| Forced alignment | Qwen3-ForcedAligner-0.6B |
+| Forced alignment, on audition: in each language it times, used in place of Qwen3-ForcedAligner when installed | Cohere Transcribe 2 Nano ([survey](research/asr-aligners-2026-12.md)) |
+| Forced alignment (Cantonese and Russian always, the rest without Cohere installed) | Qwen3-ForcedAligner-0.6B |
 | Self-check transcription, filling in Reference Recording text, `transcribe` when 1.7B is not installed | Qwen3-ASR-0.6B |
 | `voxx transcribe` (preferred) | Qwen3-ASR-1.7B |
+
+A Line's aligner is the first installed one that times its language. Cohere Transcribe 2 cuts the text into its own tokens, so the Engine gives its times back word by word as Qwen3-ForcedAligner splits the text: a Chinese character, or a run of letters, digits and apostrophes. mlx-audio reaches its forced alignment only through private names, which a new mlx-audio may move; the real-Model tests time Lines with each aligner, so they would catch it.
 
 There is no third-party evaluation of how Chinese sounds; the defaults get adjusted after real listening. The reasons and data are in the survey.
 

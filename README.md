@@ -42,20 +42,21 @@ If a user hands you this repository to set up voxx:
 
 ## Models
 
-`voxx models` lists the registry. Each Model is pinned to one upstream revision, and its weights license was checked against the upstream model card on the date `voxx models` shows (2026-10-30; 2026-11-06 for Ming-3.0-tts and Qwen3-TTS VoiceDesign). Only Models whose weights allow commercial use are registered.
+`voxx models` lists the registry. Each Model is pinned to one upstream revision, and its weights license was checked against the upstream model card on the date `voxx models` shows (2026-10-30; 2026-11-06 for Ming-3.0-tts and Qwen3-TTS VoiceDesign; 2026-12-18 for Cohere Transcribe 2 Nano). Only Models whose weights allow commercial use are registered.
 
 | Model | Used for | Download | Weights license |
 | --- | --- | --- | --- |
 | `qwen3-tts-1.7b-customvoice` | Preset Voices (default) | 3.1 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) |
 | `voxcpm2` | Cloned Voices and Designed Voices (default), designing voices | 3.2 GB | [Apache-2.0](https://huggingface.co/openbmb/VoxCPM2) |
 | `qwen3-tts-1.7b-base` | Cloned Voices | 3.1 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) |
+| `cohere-transcribe-2.0-nano` | Word timings, on audition: used in place of `qwen3-forcedaligner-0.6b` when installed, except in Cantonese and Russian | 0.57 GB | [Apache-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) |
 | `qwen3-forcedaligner-0.6b` | Word timings | 1.3 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B) |
 | `qwen3-asr-0.6b` | Self-check (`--check`), Reference Recording text | 1.0 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) |
 | `qwen3-asr-1.7b` | `voxx transcribe` (preferred when installed) | 2.5 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) |
 | `ming-3.0-tts-0.5b` | 241 Preset Voices (3 English, the rest Chinese), Cloned Voices, designing voices, and `emotion`, `speed`, `pitch` and `volume` | 1.6 GB | [MIT](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) |
 | `qwen3-tts-1.7b-voicedesign` | Designing voices in 10 languages | 3.1 GB | [Apache-2.0](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) |
 
-`voxx transcribe` uses `qwen3-asr-1.7b` when it is installed, else `qwen3-asr-0.6b`, and `--words` the aligner, which times Chinese, Cantonese, English, German, Spanish, French, Italian, Portuguese and Russian. Only the Model that reads must be installed; without the aligner, Lines are read without word timings, and with `--check` but without the transcriber, without the self-check. `voxx install <model>` is the only command that downloads anything ([ADR 0003](docs/adr/0003-models-are-installed-only-by-an-explicit-command.md)). It fetches the 8-bit MLX conversions from Hugging Face into `~/.voxx/models` (or `$VOXX_HOME/models`), and honors `HF_ENDPOINT` for a mirror. A Model that also loads another repo, such as a tokenizer (none of today's do), gets it in the same install, at that repo's latest revision, into `$VOXX_HOME/hf-cache`; `voxx models` lists these extra repos with their sizes and licenses.
+`voxx transcribe` uses `qwen3-asr-1.7b` when it is installed, else `qwen3-asr-0.6b`, and `--words` the aligner. The aligners time Chinese, Cantonese, English, German, Spanish, French, Italian, Portuguese and Russian: each language goes to the first installed one that times it, `cohere-transcribe-2.0-nano` before `qwen3-forcedaligner-0.6b`, and only the latter times Cantonese and Russian. Only the Model that reads must be installed; without the aligner, Lines are read without word timings, and with `--check` but without the transcriber, without the self-check. `voxx install <model>` is the only command that downloads anything ([ADR 0003](docs/adr/0003-models-are-installed-only-by-an-explicit-command.md)). It fetches the 8-bit MLX conversions from Hugging Face into `~/.voxx/models` (or `$VOXX_HOME/models`), and honors `HF_ENDPOINT` for a mirror. A Model that also loads another repo, such as a tokenizer (none of today's do), gets it in the same install, at that repo's latest revision, into `$VOXX_HOME/hf-cache`; `voxx models` lists these extra repos with their sizes and licenses.
 
 ## Disclaimer
 
