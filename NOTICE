@@ -10,7 +10,7 @@ and each remains under its own license, which voxx shows before download.
 voxx builds on the following third-party projects:
 
 - mlx-audio (MIT License)
-  https://github.com/Blaizzy/mlx-audio
+  https://github.com/Neywa-Labs/mlx-audio
 
 - pyloudnorm (MIT License)
   https://github.com/csteinmetz1/pyloudnorm

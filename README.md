@@ -9,7 +9,7 @@ voxx is a text-to-speech CLI built only for agents. An agent writes a Narration,
 - An optional self-check: with `--check`, every Line is transcribed back and compared with its text, so the agent knows which Lines to read again with a new seed, leaving the others byte for byte as they were. It is off by default, because the user listens anyway and the transcriber costs memory and time ([ADR 0008](docs/adr/0008-the-self-check-is-opt-in.md)).
 - Preset Voices, a Cloned Voice made from a short Reference Recording, or a Designed Voice made from a text description and chosen by ear.
 - `voxx transcribe` reads back what is said in any audio or video file, Passage by Passage, in the language heard, and with `--words` times every word ([ADR 0011](docs/adr/0011-voxx-also-transcribes-media-files.md)). Formats other than WAV, MP3 and FLAC, video included, need ffmpeg.
-- Only Models whose weights allow commercial use, run locally through [mlx-audio](https://github.com/Blaizzy/mlx-audio). Nothing is downloaded until the user agrees.
+- Only Models whose weights allow commercial use, run locally through [mlx-audio](https://github.com/Neywa-Labs/mlx-audio). Nothing is downloaded until the user agrees.
 - Every command prints one JSON object, and `voxx schema` describes them all, so an agent never guesses.
 
 voxx 0.1 runs on Apple Silicon Macs only.
